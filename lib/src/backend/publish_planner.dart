@@ -756,17 +756,16 @@ class PublishPlanner {
   }
 
   // ...........................................................................
-  /// The names [repoDir] is known under on the registries it publishes to.
-  ///
-  /// A hybrid is `dart_dna` to its Dart dependents and `@tssuite/base-dna` to
-  /// its npm ones, so each ecosystem's constraint is updated separately. Falls
-  /// back to a single entry named after the manifest — or after [fallback],
-  /// the repository directory — when no registry is configured: a git-only
-  /// repo has none, but its dependents still resolve it by name.
+  /// The names [repoDir] is known under on the registries it publishes to —
+  /// a hybrid has two —, else its manifest name or [fallback]. A git repo
+  /// without a manifest is nobody's dependency: it has none.
   Future<Map<gg_lang.PublishTarget, String>> publishedNames(
     Directory repoDir,
     String fallback,
   ) async {
+    if (isGitOnlyRepo(repoDir)) {
+      return const <gg_lang.PublishTarget, String>{};
+    }
     final result = <gg_lang.PublishTarget, String>{};
     try {
       final catalog = await gg_lang.LanguageCatalog.load();

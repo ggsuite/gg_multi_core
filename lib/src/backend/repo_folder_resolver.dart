@@ -97,10 +97,11 @@ class RepoFolderResolver {
   static bool isOrgFolder(Directory dir) =>
       !isRepoDir(dir) && _subDirs(dir.path).any(isRepoDir);
 
-  /// Returns true when [dir] holds a repository: a git checkout or at least
-  /// one package manifest.
+  /// Returns true when [dir] holds a repository: a git checkout (a `.git`
+  /// folder, or file as in a worktree) or at least one package manifest.
   static bool isRepoDir(Directory dir) =>
-      Directory(path.join(dir.path, '.git')).existsSync() ||
+      FileSystemEntity.typeSync(path.join(dir.path, '.git')) !=
+          FileSystemEntityType.notFound ||
       File(path.join(dir.path, 'pubspec.yaml')).existsSync() ||
       File(path.join(dir.path, 'package.json')).existsSync();
 

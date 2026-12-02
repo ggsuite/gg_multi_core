@@ -347,6 +347,20 @@ void main() {
           );
         });
 
+        test('takes a worktree, whose .git is a file, as a repo', () {
+          final worktree = Directory(path.join(workspace.path, 'wt'))
+            ..createSync();
+          File(path.join(worktree.path, '.git')).writeAsStringSync('gitdir: x');
+          Directory(path.join(worktree.path, 'sub', '.git'))
+              .createSync(recursive: true);
+
+          expect(RepoFolderResolver.isRepoDir(worktree), isTrue);
+          expect(
+            RepoFolderResolver.repoDirs(workspace.path).map((d) => d.path),
+            [worktree.path],
+          );
+        });
+
         test('skips hidden folders', () {
           makeRepo(path.join('.gg', 'cached'), pubspecName: 'cached');
           expect(RepoFolderResolver.repoDirs(workspace.path), isEmpty);

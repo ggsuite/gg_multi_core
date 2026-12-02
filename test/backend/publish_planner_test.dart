@@ -293,6 +293,65 @@ void main() {
       expect(adapter.capturedOptions.single.first, contains('2.5.0 -> 2.5.1'));
     });
 
+    group('for a git repo without a manifest', () {
+      late Directory helm;
+
+      Future<void> git(List<String> args) async {
+        final result = await Process.run(
+          'git',
+          args,
+          workingDirectory: helm.path,
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+      }
+
+      setUp(() async {
+        helm = repoDir('helm');
+        File(path.join(helm.path, 'Chart.yaml')).writeAsStringSync('name: h');
+        await git(['init', '-q', '-b', 'main']);
+        await git(['config', 'user.email', 'test@example.com']);
+        await git(['config', 'user.name', 'Test']);
+        await git(['add', '.']);
+        await git(['commit', '-q', '-m', 'Initial commit']);
+      });
+
+      // Asks with the real version lookup: the git tags, no registry.
+      Future<(RepoPublishPlan, _StubAdapter)> ask() async {
+        final adapter = _StubAdapter([0]);
+        final planner = PublishPlanner(
+          ggLog: ggLog,
+          publishedVersion: PublishedVersion(ggLog: ggLog),
+          versionSelector: gg.VersionSelector(adapter: adapter),
+          editMessage: (initial) async => initial,
+        );
+        final answer = await planner.configureRepo(
+          repoDir: helm,
+          seedMessage: 'Seed',
+        );
+        return (answer, adapter);
+      }
+
+      test('previews its first release from 0.0.0', () async {
+        final (answer, adapter) = await ask();
+
+        expect(answer.baseline, Version(0, 0, 0));
+        expect(adapter.capturedOptions.single.first, contains('0.0.1'));
+        expect(messages.join('\n'), isNot(contains('Could not determine')));
+      });
+
+      test('previews a later release from its last version tag', () async {
+        await git(['tag', '1.2.0']);
+
+        final (answer, adapter) = await ask();
+
+        expect(answer.baseline, Version(1, 2, 0));
+        expect(
+          adapter.capturedOptions.single.first,
+          contains('1.2.0 -> 1.2.1'),
+        );
+      });
+    });
+
     test('asks no increment in a merge-only run', () async {
       // The empty index list would throw if the selector were asked.
       final planner = makePlanner(increments: const []);
@@ -370,6 +429,14 @@ void main() {
       final dir = repoDir('git-only');
       final names = await makePlanner().publishedNames(dir, 'git-only');
       expect(names[gg_lang.PublishTarget.pubDev], 'git-only');
+    });
+
+    test('knows a git repo without a manifest under no name', () async {
+      // Nobody depends on a git-only repo: its version reaches no constraint.
+      final dir = repoDir('helm');
+      Directory(path.join(dir.path, '.git')).createSync();
+
+      expect(await makePlanner().publishedNames(dir, 'helm'), isEmpty);
     });
   });
 

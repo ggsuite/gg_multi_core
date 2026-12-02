@@ -91,6 +91,14 @@ void main() {
       File(path.join(pub.path, 'package.json')).writeAsStringSync('{}');
       expect(breaks(VersionIncrement.patch, '0.0.3', pub), isFalse);
     });
+
+    test('a git repo without a manifest never breaks', () {
+      final helm = Directory(path.join(tmp.path, 'helm'))..createSync();
+      Directory(path.join(helm.path, '.git')).createSync();
+
+      expect(breaks(VersionIncrement.major, '1.2.3', helm), isFalse);
+      expect(breaks(VersionIncrement.major, null, helm), isFalse);
+    });
   });
 
   group('recordedBreakingRepos', () {

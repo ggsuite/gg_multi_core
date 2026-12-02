@@ -1401,6 +1401,74 @@ void main() {
     });
 
     // .........................................................................
+    group('git-only repos', () {
+      // A ticket {a, b, helm}: a depends on b (not localized), helm is a git
+      // repo without a manifest, e.g. a Helm chart.
+      late Directory a;
+      late Directory helm;
+
+      setUp(() async {
+        a = await repo('a', {
+          'pubspec.yaml': pubspec('a', ['b']),
+        });
+        await repo('b', {'pubspec.yaml': pubspec('b')});
+        helm = await repo('helm', {'Chart.yaml': 'name: helm'});
+      });
+
+      test('are part of the ticket repos', () async {
+        expect(
+          (await nodes()).map((n) => path.basename(n.directory.path)),
+          contains('helm'),
+        );
+      });
+
+      test('are never out of sync', () async {
+        final repos = await nodes();
+
+        final status = await localizer.check(ticketDir: ticket, repos: repos);
+        expect(status.unlocalized.keys, [a.path]);
+
+        final outOfSync = await localizer.outOfSync(repos);
+        expect(outOfSync.map((n) => n.directory.path), [a.path]);
+      });
+
+      test('are neither localized nor installed', () async {
+        final head = await git(helm, ['rev-parse', 'HEAD']);
+
+        await localizer.localize(repos: await nodes(), ggLog: ggLog);
+
+        expect(overridesOf(a), contains('path: ../b'));
+        expect(installs.map((i) => i.first), unorderedEquals(['a', 'b']));
+        expect(await status(helm), isEmpty);
+        expect(await git(helm, ['rev-parse', 'HEAD']), head);
+      });
+
+      test('pass throwWhenOutOfSync and localizeUnlocalized', () async {
+        final localized = await localizer.localizeUnlocalized(
+          ticketDir: ticket,
+          repos: await nodes(),
+          ggLog: ggLog,
+        );
+        expect(localized, ['a']);
+
+        await localizer.throwWhenOutOfSync(
+          ticketDir: ticket,
+          repos: await nodes(),
+          ggLog: ggLog,
+        );
+        expect(await status(helm), isEmpty);
+      });
+
+      test('alone are always in sync', () async {
+        final helmOnly = [
+          for (final node in await nodes())
+            if (node.isGitOnly) node,
+        ];
+
+        expect(await localizer.outOfSync(helmOnly), isEmpty);
+      });
+    });
+
     group('addMissingBetween', () {
       late List<Set<String>> addCalls;
       late List<String> refreshed;
