@@ -7,7 +7,6 @@
 import 'dart:io';
 
 import 'package:gg_lang/gg_lang.dart' show hasNpmManifest;
-// ignore: lines_longer_than_80_chars
 import 'package:gg_local_package_dependencies/gg_local_package_dependencies.dart'
     show isGitOnlyRepo;
 import 'package:gg_publish/gg_publish.dart' show VersionIncrement;
@@ -21,16 +20,12 @@ import 'package:gg_multi_core/src/backend/publish_skip_check.dart';
 
 /// Whether releasing [repoDir] with [increment] on top of [base] leaves the
 /// caret range of [base] (npm's with an npm manifest, else pub's) — the range
-/// [PublishSkipCheck] judges dependents by. See the comments in the body.
+/// [PublishSkipCheck] judges dependents by. A git-only repo is the caller's.
 bool releaseBreaks(
   VersionIncrement? increment, {
   required Version? base,
   required Directory repoDir,
 }) {
-  // Nothing depends on a git repo without a manifest.
-  if (isGitOnlyRepo(repoDir)) {
-    return false;
-  }
   // An unknown base (a failed lookup) breaks only with a major increment.
   if (increment == null || base == null) {
     return increment == VersionIncrement.major;
@@ -67,8 +62,8 @@ Future<Set<String>> recordedBreakingRepos({
       repoDir: repoDir,
       ticketDir: ticketDir,
     ).config.versionIncrement;
-    // Most repos record no increment at all — they need no manifest read.
-    if (increment == null) {
+    // No increment (most repos) or git-only (nobody's dependency): no read.
+    if (increment == null || isGitOnlyRepo(repoDir)) {
       continue;
     }
     final base = _parse(await readManifestVersion(repoDir));

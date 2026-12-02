@@ -113,6 +113,13 @@ void main() {
     manifest: DartPackageManifest(pubspec: Pubspec(name)),
   );
 
+  /// A dependency-list node for the git repo [name] without a manifest.
+  Node gitOnlyNode(String name) => Node(
+    name: name,
+    directory: repoDir(name),
+    manifest: GitOnlyPackageManifest(name: name),
+  );
+
   /// A skip check answering `skip` for every repo named in [skipped].
   MockPublishSkipCheck skipCheck(Set<String> skipped) {
     final mock = MockPublishSkipCheck();
@@ -409,8 +416,12 @@ void main() {
       File(path.join(dir.path, 'pubspec.yaml'))
           .writeAsStringSync('name: a_package\nversion: 1.0.0\n');
 
-      final names = await makePlanner().publishedNames(dir, 'folder-name');
+      final (:names, :targets) = await makePlanner().publishedNames(
+        dir,
+        'folder-name',
+      );
       expect(names[gg_lang.PublishTarget.pubDev], 'a_package');
+      expect(targets, {gg_lang.PublishTarget.pubDev});
     });
 
     test('reads the manifest name of a repo without a registry', () async {
@@ -421,22 +432,18 @@ void main() {
         'name: a_private_package\nversion: 1.0.0\npublish_to: none\n',
       );
 
-      final names = await makePlanner().publishedNames(dir, 'private-folder');
+      final (:names, :targets) = await makePlanner().publishedNames(
+        dir,
+        'private-folder',
+      );
       expect(names[gg_lang.PublishTarget.pubDev], 'a_private_package');
+      expect(targets, isEmpty);
     });
 
     test('falls back to the folder name without a manifest', () async {
       final dir = repoDir('git-only');
       final names = await makePlanner().publishedNames(dir, 'git-only');
-      expect(names[gg_lang.PublishTarget.pubDev], 'git-only');
-    });
-
-    test('knows a git repo without a manifest under no name', () async {
-      // Nobody depends on a git-only repo: its version reaches no constraint.
-      final dir = repoDir('helm');
-      Directory(path.join(dir.path, '.git')).createSync();
-
-      expect(await makePlanner().publishedNames(dir, 'helm'), isEmpty);
+      expect(names.names[gg_lang.PublishTarget.pubDev], 'git-only');
     });
   });
 
@@ -1211,6 +1218,7 @@ void main() {
         ReadManifestVersion? readManifestVersion,
         String? channel,
         bool mergeOnly = false,
+        bool gitOnlyA = false,
       }) async {
         final captured = <Map<String, String>>[];
         final check = MockPublishSkipCheck();
@@ -1244,7 +1252,7 @@ void main() {
           readManifestVersion: readManifestVersion,
         ).plan(
           ticketDir: ticketDir,
-          subs: [node('A'), node('B')],
+          subs: [gitOnlyA ? gitOnlyNode('A') : node('A'), node('B')],
           ggLog: ggLog,
           mergeOnly: mergeOnly,
         );
@@ -1274,6 +1282,11 @@ void main() {
           ),
           containsPair('a', '0.9.0'),
         );
+      });
+
+      test('is none for a git repo without a manifest', () async {
+        // Nobody depends on it: its version reaches no constraint.
+        expect(await refVersionsOfB(gitOnlyA: true), isEmpty);
       });
 
       test('is unknown for a release candidate', () async {
@@ -1369,6 +1382,7 @@ void main() {
       String baseline = '1.2.3',
       Set<String> skipped = const <String>{},
       bool mergeOnly = false,
+      bool gitOnly = false,
     }) async {
       await gg.RepoPublishConfig(
         versionIncrement: increment,
@@ -1376,7 +1390,7 @@ void main() {
       ).save(file: gg.repoPublishConfigFile(repoDir('A')));
       return makePlanner(baseline: baseline, skipped: skipped).plan(
         ticketDir: ticketDir,
-        subs: [node('A')],
+        subs: [if (gitOnly) gitOnlyNode('A') else node('A')],
         ggLog: ggLog,
         mergeOnly: mergeOnly,
       );
@@ -1396,6 +1410,12 @@ void main() {
     test('does not mark a minor release from 1.0.0 on', () async {
       final plan = await planA(VersionIncrement.minor);
       expect(plan.entryFor('A')!.breaking, isFalse);
+      expect(plan.breaking, isEmpty);
+    });
+
+    test('does not mark a git repo without a manifest', () async {
+      final plan = await planA(VersionIncrement.major, gitOnly: true);
+      expect(plan.entryFor('A')!.publishes, isTrue);
       expect(plan.breaking, isEmpty);
     });
 

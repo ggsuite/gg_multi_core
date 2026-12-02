@@ -44,6 +44,14 @@ bool repoHasPublishStepProgress(Directory repoDir) {
 typedef ReadManifestVersion = Future<String?> Function(Directory repoDir);
 
 // .............................................................................
+/// The [names] a repo is known under and the registries it publishes to,
+/// [targets]; see [PublishPlanner.publishedNames].
+typedef PublishedNames = ({
+  Map<gg_lang.PublishTarget, String> names,
+  Set<gg_lang.PublishTarget> targets,
+});
+
+// .............................................................................
 /// The default [ReadManifestVersion] — asks gg_lang for whichever manifest the
 /// repository carries. Returns null when there is none, or none with a
 /// version.
@@ -530,6 +538,7 @@ class PublishPlanner {
           breaking:
               doesPublish &&
               !run.mergeOnly &&
+              !repo.isGitOnly &&
               releaseBreaks(
                 repoConfig.versionIncrement,
                 // Looked up by the prediction above, or before it.
@@ -539,7 +548,11 @@ class PublishPlanner {
         ),
       );
 
-      for (final name in (await publishedNames(repoDir, repoName)).values) {
+      // Nothing depends on a git repo without a manifest.
+      final names = repo.isGitOnly
+          ? const <String>[]
+          : (await publishedNames(repoDir, repoName)).names.values;
+      for (final name in names) {
         if (predicted != null && predicted.isNotEmpty) {
           refVersions[name] = predicted;
         } else {
@@ -756,28 +769,26 @@ class PublishPlanner {
   }
 
   // ...........................................................................
-  /// The names [repoDir] is known under on the registries it publishes to —
-  /// a hybrid has two —, else its manifest name or [fallback]. A git repo
-  /// without a manifest is nobody's dependency: it has none.
-  Future<Map<gg_lang.PublishTarget, String>> publishedNames(
+  /// The registries [repoDir] publishes to and its name on each — a hybrid
+  /// has two —; without any, its manifest name or [fallback] as pub.dev's.
+  Future<PublishedNames> publishedNames(
     Directory repoDir,
     String fallback,
   ) async {
-    if (isGitOnlyRepo(repoDir)) {
-      return const <gg_lang.PublishTarget, String>{};
-    }
     final result = <gg_lang.PublishTarget, String>{};
+    final Set<gg_lang.PublishTarget> targets;
     try {
       final catalog = await gg_lang.LanguageCatalog.load();
-      final targets = await gg_lang.publishTargetsOf(repoDir, catalog: catalog);
+      targets = await gg_lang.publishTargetsOf(repoDir, catalog: catalog);
       for (final target in targets.ordered) {
         result[target] = await target.manifestIn(repoDir, catalog).readName();
       }
       // coverage:ignore-start
     } catch (_) {
-      return <gg_lang.PublishTarget, String>{
-        gg_lang.PublishTarget.pubDev: fallback,
-      };
+      return (
+        names: {gg_lang.PublishTarget.pubDev: fallback},
+        targets: const <gg_lang.PublishTarget>{},
+      );
     }
     // coverage:ignore-end
 
@@ -787,7 +798,7 @@ class PublishPlanner {
         fallback,
       );
     }
-    return result;
+    return (names: result, targets: targets);
   }
 
   // ######################

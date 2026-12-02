@@ -91,14 +91,6 @@ void main() {
       File(path.join(pub.path, 'package.json')).writeAsStringSync('{}');
       expect(breaks(VersionIncrement.patch, '0.0.3', pub), isFalse);
     });
-
-    test('a git repo without a manifest never breaks', () {
-      final helm = Directory(path.join(tmp.path, 'helm'))..createSync();
-      Directory(path.join(helm.path, '.git')).createSync();
-
-      expect(breaks(VersionIncrement.major, '1.2.3', helm), isFalse);
-      expect(breaks(VersionIncrement.major, null, helm), isFalse);
-    });
   });
 
   group('recordedBreakingRepos', () {
@@ -140,6 +132,21 @@ void main() {
       // Unknown: only the major release breaks.
       expect(result, {'b'});
       expect(read, ['b', 'c']);
+    });
+
+    test('skips a git repo without a manifest', () async {
+      final helm = Directory(path.join(tmp.path, 'helm'))..createSync();
+      Directory(path.join(helm.path, '.git')).createSync();
+      await gg.RepoPublishConfig(versionIncrement: VersionIncrement.major)
+          .save(file: gg.repoPublishConfigFile(helm));
+
+      final result = await recordedBreakingRepos(
+        repoDirs: [helm],
+        ticketDir: tmp,
+        readManifestVersion: (_) async => '1.2.3',
+      );
+
+      expect(result, isEmpty);
     });
 
     test('takes a missing version as unknown', () async {
