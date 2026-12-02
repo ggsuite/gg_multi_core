@@ -45,7 +45,7 @@ typedef ReadManifestVersion = Future<String?> Function(Directory repoDir);
 
 // .............................................................................
 /// The [names] a repo is known under and the registries it publishes to,
-/// [targets]; see [PublishPlanner.publishedNames].
+/// [targets]; see [PublishPlanner.publishedNamesAndTargets].
 typedef PublishedNames = ({
   Map<gg_lang.PublishTarget, String> names,
   Set<gg_lang.PublishTarget> targets,
@@ -551,7 +551,7 @@ class PublishPlanner {
       // Nothing depends on a git repo without a manifest.
       final names = repo.isGitOnly
           ? const <String>[]
-          : (await publishedNames(repoDir, repoName)).names.values;
+          : (await publishedNames(repoDir, repoName)).values;
       for (final name in names) {
         if (predicted != null && predicted.isNotEmpty) {
           refVersions[name] = predicted;
@@ -769,9 +769,16 @@ class PublishPlanner {
   }
 
   // ...........................................................................
+  /// The name of [repoDir] on each registry; see [publishedNamesAndTargets].
+  Future<Map<gg_lang.PublishTarget, String>> publishedNames(
+    Directory repoDir,
+    String fallback,
+  ) async => (await publishedNamesAndTargets(repoDir, fallback)).names;
+
+  // ...........................................................................
   /// The registries [repoDir] publishes to and its name on each — a hybrid
   /// has two —; without any, its manifest name or [fallback] as pub.dev's.
-  Future<PublishedNames> publishedNames(
+  Future<PublishedNames> publishedNamesAndTargets(
     Directory repoDir,
     String fallback,
   ) async {

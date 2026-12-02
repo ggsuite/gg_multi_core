@@ -416,7 +416,7 @@ void main() {
       File(path.join(dir.path, 'pubspec.yaml'))
           .writeAsStringSync('name: a_package\nversion: 1.0.0\n');
 
-      final (:names, :targets) = await makePlanner().publishedNames(
+      final (:names, :targets) = await makePlanner().publishedNamesAndTargets(
         dir,
         'folder-name',
       );
@@ -432,7 +432,7 @@ void main() {
         'name: a_private_package\nversion: 1.0.0\npublish_to: none\n',
       );
 
-      final (:names, :targets) = await makePlanner().publishedNames(
+      final (:names, :targets) = await makePlanner().publishedNamesAndTargets(
         dir,
         'private-folder',
       );
@@ -443,7 +443,7 @@ void main() {
     test('falls back to the folder name without a manifest', () async {
       final dir = repoDir('git-only');
       final names = await makePlanner().publishedNames(dir, 'git-only');
-      expect(names.names[gg_lang.PublishTarget.pubDev], 'git-only');
+      expect(names[gg_lang.PublishTarget.pubDev], 'git-only');
     });
   });
 
