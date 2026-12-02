@@ -4,6 +4,8 @@
 // Use of this source code is governed by terms that can be
 // found in the LICENSE file in the root of this package.
 
+import 'package:gg_one_core/gg_one_core.dart' show ggCommitPrefix;
+
 /// The ocean folder holding the pristine clones of all repos
 const String ggMultiOceanFolder = '.ocean';
 
@@ -20,3 +22,6 @@ const String ggMultiLegacyTicketFolder = 'tickets';
 
 /// The trash folder beside `.ocean` that holds removed tickets and repos
 const String ggMultiTrashFolder = '.trash';
+
+/// The message of a bookkeeping commit in a repo without a manifest
+const String ggUpdatedFilesCommitMessage = '${ggCommitPrefix}updated gg files';

@@ -134,6 +134,21 @@ void main() {
       expect(read, ['b', 'c']);
     });
 
+    test('skips a git repo without a manifest', () async {
+      final helm = Directory(path.join(tmp.path, 'helm'))..createSync();
+      Directory(path.join(helm.path, '.git')).createSync();
+      await gg.RepoPublishConfig(versionIncrement: VersionIncrement.major)
+          .save(file: gg.repoPublishConfigFile(helm));
+
+      final result = await recordedBreakingRepos(
+        repoDirs: [helm],
+        ticketDir: tmp,
+        readManifestVersion: (_) async => '1.2.3',
+      );
+
+      expect(result, isEmpty);
+    });
+
     test('takes a missing version as unknown', () async {
       final result = await recordedBreakingRepos(
         repoDirs: [await repo('c', '0.1.0', increment: VersionIncrement.minor)],

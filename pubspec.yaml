@@ -1,6 +1,6 @@
 name: gg_multi_core
 description: "Workspace model of the gg_multi tool family - the ocean/tickets/trash layout, organization folders, url parsing, git platforms, ticket metadata and state."
-version: 4.20.3
+version: 4.21.0
 repository: https://github.com/ggsuite/gg_multi_core.git
 
 environment:
@@ -11,11 +11,11 @@ dependencies:
   gg_console_colors: ^2.5.0
   gg_git: ^4.9.0
   gg_lang: ^0.9.0
-  gg_local_package_dependencies: ^4.2.4
+  gg_local_package_dependencies: ^4.3.0
   gg_localize_refs: ^5.4.0
   gg_log: ^1.2.0
   gg_one: ^14.4.14
-  gg_one_core: ^2.21.0
+  gg_one_core: ^2.22.0
   gg_publish: ^4.11.0
   http: ^1.6.0
   mocktail: ^1.0.5

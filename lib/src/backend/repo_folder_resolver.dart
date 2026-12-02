@@ -7,6 +7,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gg_local_package_dependencies/gg_local_package_dependencies.dart'
+    show declaresNpmPackage, hasGitEntry;
 import 'package:path/path.dart' as path;
 
 import 'package:gg_multi_core/src/backend/url_parser.dart';
@@ -97,12 +99,12 @@ class RepoFolderResolver {
   static bool isOrgFolder(Directory dir) =>
       !isRepoDir(dir) && _subDirs(dir.path).any(isRepoDir);
 
-  /// Returns true when [dir] holds a repository: a git checkout or at least
-  /// one package manifest.
+  /// Returns true when [dir] holds a repository: a git checkout (a `.git`
+  /// folder, or file as in a worktree) or at least one package manifest.
   static bool isRepoDir(Directory dir) =>
-      Directory(path.join(dir.path, '.git')).existsSync() ||
+      hasGitEntry(dir) ||
       File(path.join(dir.path, 'pubspec.yaml')).existsSync() ||
-      File(path.join(dir.path, 'package.json')).existsSync();
+      declaresNpmPackage(dir);
 
   /// Returns the path of [repoDir] relative to [workspacePath], i.e.
   /// `<org>/<repo>` or just `<repo>` for a repository that was not moved into

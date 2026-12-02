@@ -7,6 +7,8 @@
 import 'dart:io';
 
 import 'package:gg_lang/gg_lang.dart' show hasNpmManifest;
+import 'package:gg_local_package_dependencies/gg_local_package_dependencies.dart'
+    show isGitOnlyRepo;
 import 'package:gg_publish/gg_publish.dart' show VersionIncrement;
 import 'package:path/path.dart' as path;
 import 'package:pub_semver/pub_semver.dart';
@@ -16,24 +18,15 @@ import 'package:gg_multi_core/src/backend/publish_config_io.dart';
 import 'package:gg_multi_core/src/backend/publish_planner.dart';
 import 'package:gg_multi_core/src/backend/publish_skip_check.dart';
 
-/// Whether releasing [repoDir] with [increment] on top of [base] breaks its
-/// dependents: the new version leaves the caret range of [base] — the range
-/// a dependent's `^` constraint was written for, and the one
-/// [PublishSkipCheck] judges it by.
-///
-/// The range is npm's for a repository with an npm manifest — stricter below
-/// 0.1.0, where `^0.0.3` admits `0.0.3` only — and pub's otherwise, where the
-/// minor position breaks below 1.0.0. A Dart + TypeScript repository takes
-/// npm's, the stricter of the two.
-///
-/// No [increment] breaks nothing. An unknown [base] — a registry lookup that
-/// failed — breaks only with a major increment: a review would otherwise add
-/// repositories for every network hiccup.
+/// Whether releasing [repoDir] with [increment] on top of [base] leaves the
+/// caret range of [base] (npm's with an npm manifest, else pub's) — the range
+/// [PublishSkipCheck] judges dependents by. A git-only repo is the caller's.
 bool releaseBreaks(
   VersionIncrement? increment, {
   required Version? base,
   required Directory repoDir,
 }) {
+  // An unknown base (a failed lookup) breaks only with a major increment.
   if (increment == null || base == null) {
     return increment == VersionIncrement.major;
   }
@@ -42,6 +35,7 @@ bool releaseBreaks(
     VersionIncrement.minor => base.nextMinor,
     VersionIncrement.patch => base.nextPatch,
   };
+  // npm's range is stricter below 0.1.0 and wins for a hybrid.
   final npmCaret = hasNpmManifest(repoDir)
       ? NpmVersionRange.tryParse('^$base')
       : null;
@@ -68,8 +62,8 @@ Future<Set<String>> recordedBreakingRepos({
       repoDir: repoDir,
       ticketDir: ticketDir,
     ).config.versionIncrement;
-    // Most repos record no increment at all — they need no manifest read.
-    if (increment == null) {
+    // No increment (most repos) or git-only (nobody's dependency): no read.
+    if (increment == null || isGitOnlyRepo(repoDir)) {
       continue;
     }
     final base = _parse(await readManifestVersion(repoDir));

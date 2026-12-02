@@ -25,7 +25,7 @@
     "uses": {
       "gg_one_core": "GgState, GgSystemCommit in TicketLocalizer; GgRc, ReadSettings re-exported",
       "gg_one": "re-exported gg_one_core API: MessageSheet, RepoPublishConfig, PublishState, VersionSelector, terminal guard",
-      "gg_local_package_dependencies": "dependency graph of the ticket repos",
+      "gg_local_package_dependencies": "dependency graph of the ticket repos; isGitOnlyRepo, hasGitEntry, declaresNpmPackage for repos without a manifest",
       "gg_localize_refs": "localizes refs between ticket repos",
       "gg_publish": "version increments in PublishPlanner",
       "gg_git": "git state, branches, remotes",

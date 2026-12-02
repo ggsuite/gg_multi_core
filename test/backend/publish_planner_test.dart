@@ -113,6 +113,13 @@ void main() {
     manifest: DartPackageManifest(pubspec: Pubspec(name)),
   );
 
+  /// A dependency-list node for the git repo [name] without a manifest.
+  Node gitOnlyNode(String name) => Node(
+    name: name,
+    directory: repoDir(name),
+    manifest: GitOnlyPackageManifest(name: name),
+  );
+
   /// A skip check answering `skip` for every repo named in [skipped].
   MockPublishSkipCheck skipCheck(Set<String> skipped) {
     final mock = MockPublishSkipCheck();
@@ -293,6 +300,65 @@ void main() {
       expect(adapter.capturedOptions.single.first, contains('2.5.0 -> 2.5.1'));
     });
 
+    group('for a git repo without a manifest', () {
+      late Directory helm;
+
+      Future<void> git(List<String> args) async {
+        final result = await Process.run(
+          'git',
+          args,
+          workingDirectory: helm.path,
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+      }
+
+      setUp(() async {
+        helm = repoDir('helm');
+        File(path.join(helm.path, 'Chart.yaml')).writeAsStringSync('name: h');
+        await git(['init', '-q', '-b', 'main']);
+        await git(['config', 'user.email', 'test@example.com']);
+        await git(['config', 'user.name', 'Test']);
+        await git(['add', '.']);
+        await git(['commit', '-q', '-m', 'Initial commit']);
+      });
+
+      // Asks with the real version lookup: the git tags, no registry.
+      Future<(RepoPublishPlan, _StubAdapter)> ask() async {
+        final adapter = _StubAdapter([0]);
+        final planner = PublishPlanner(
+          ggLog: ggLog,
+          publishedVersion: PublishedVersion(ggLog: ggLog),
+          versionSelector: gg.VersionSelector(adapter: adapter),
+          editMessage: (initial) async => initial,
+        );
+        final answer = await planner.configureRepo(
+          repoDir: helm,
+          seedMessage: 'Seed',
+        );
+        return (answer, adapter);
+      }
+
+      test('previews its first release from 0.0.0', () async {
+        final (answer, adapter) = await ask();
+
+        expect(answer.baseline, Version(0, 0, 0));
+        expect(adapter.capturedOptions.single.first, contains('0.0.1'));
+        expect(messages.join('\n'), isNot(contains('Could not determine')));
+      });
+
+      test('previews a later release from its last version tag', () async {
+        await git(['tag', '1.2.0']);
+
+        final (answer, adapter) = await ask();
+
+        expect(answer.baseline, Version(1, 2, 0));
+        expect(
+          adapter.capturedOptions.single.first,
+          contains('1.2.0 -> 1.2.1'),
+        );
+      });
+    });
+
     test('asks no increment in a merge-only run', () async {
       // The empty index list would throw if the selector were asked.
       final planner = makePlanner(increments: const []);
@@ -350,8 +416,12 @@ void main() {
       File(path.join(dir.path, 'pubspec.yaml'))
           .writeAsStringSync('name: a_package\nversion: 1.0.0\n');
 
-      final names = await makePlanner().publishedNames(dir, 'folder-name');
+      final (:names, :targets) = await makePlanner().publishedNamesAndTargets(
+        dir,
+        'folder-name',
+      );
       expect(names[gg_lang.PublishTarget.pubDev], 'a_package');
+      expect(targets, {gg_lang.PublishTarget.pubDev});
     });
 
     test('reads the manifest name of a repo without a registry', () async {
@@ -362,8 +432,12 @@ void main() {
         'name: a_private_package\nversion: 1.0.0\npublish_to: none\n',
       );
 
-      final names = await makePlanner().publishedNames(dir, 'private-folder');
+      final (:names, :targets) = await makePlanner().publishedNamesAndTargets(
+        dir,
+        'private-folder',
+      );
       expect(names[gg_lang.PublishTarget.pubDev], 'a_private_package');
+      expect(targets, isEmpty);
     });
 
     test('falls back to the folder name without a manifest', () async {
@@ -1144,6 +1218,7 @@ void main() {
         ReadManifestVersion? readManifestVersion,
         String? channel,
         bool mergeOnly = false,
+        bool gitOnlyA = false,
       }) async {
         final captured = <Map<String, String>>[];
         final check = MockPublishSkipCheck();
@@ -1177,7 +1252,7 @@ void main() {
           readManifestVersion: readManifestVersion,
         ).plan(
           ticketDir: ticketDir,
-          subs: [node('A'), node('B')],
+          subs: [gitOnlyA ? gitOnlyNode('A') : node('A'), node('B')],
           ggLog: ggLog,
           mergeOnly: mergeOnly,
         );
@@ -1207,6 +1282,11 @@ void main() {
           ),
           containsPair('a', '0.9.0'),
         );
+      });
+
+      test('is none for a git repo without a manifest', () async {
+        // Nobody depends on it: its version reaches no constraint.
+        expect(await refVersionsOfB(gitOnlyA: true), isEmpty);
       });
 
       test('is unknown for a release candidate', () async {
@@ -1302,6 +1382,7 @@ void main() {
       String baseline = '1.2.3',
       Set<String> skipped = const <String>{},
       bool mergeOnly = false,
+      bool gitOnly = false,
     }) async {
       await gg.RepoPublishConfig(
         versionIncrement: increment,
@@ -1309,7 +1390,7 @@ void main() {
       ).save(file: gg.repoPublishConfigFile(repoDir('A')));
       return makePlanner(baseline: baseline, skipped: skipped).plan(
         ticketDir: ticketDir,
-        subs: [node('A')],
+        subs: [if (gitOnly) gitOnlyNode('A') else node('A')],
         ggLog: ggLog,
         mergeOnly: mergeOnly,
       );
@@ -1329,6 +1410,12 @@ void main() {
     test('does not mark a minor release from 1.0.0 on', () async {
       final plan = await planA(VersionIncrement.minor);
       expect(plan.entryFor('A')!.breaking, isFalse);
+      expect(plan.breaking, isEmpty);
+    });
+
+    test('does not mark a git repo without a manifest', () async {
+      final plan = await planA(VersionIncrement.major, gitOnly: true);
+      expect(plan.entryFor('A')!.publishes, isTrue);
       expect(plan.breaking, isEmpty);
     });
 

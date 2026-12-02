@@ -422,15 +422,21 @@ class TicketLocalizer {
   Future<Map<String, List<UnlocalizedRef>>> _unlocalizedRefs(
     List<Node> repos,
   ) async {
+    // A repo without a manifest has no references to localize.
+    final checked = repos.where((repo) => !repo.isGitOnly).toList();
+    if (checked.isEmpty) {
+      return const <String, List<UnlocalizedRef>>{};
+    }
+
     // All repos in one call: the check reads the ticket and its ocean, and
     // asked repo by repo it would read both again for each of them.
     final refs = await _refsCheck.getAll(
-      directories: <Directory>[for (final repo in repos) repo.directory],
+      directories: <Directory>[for (final repo in checked) repo.directory],
       ggLog: _quiet,
     );
     return <String, List<UnlocalizedRef>>{
-      for (var i = 0; i < repos.length; i++)
-        if (refs[i].isNotEmpty) repos[i].directory.path: refs[i],
+      for (var i = 0; i < checked.length; i++)
+        if (refs[i].isNotEmpty) checked[i].directory.path: refs[i],
     };
   }
 
@@ -675,6 +681,7 @@ class TicketLocalizer {
 
   // ...........................................................................
   /// Localizes [repos]; a failed install is logged to [installErrorLog].
+  /// The git-only repos among them are left alone.
   ///
   /// The references are rewritten repo by repo, in the given order — a repo
   /// also writes into the repos it depends on. The installs follow for all
@@ -695,6 +702,10 @@ class TicketLocalizer {
 
     for (final repo in repos) {
       final dir = repo.directory;
+      // A repo without a manifest has no references and no dependencies.
+      if (repo.isGitOnly) {
+        continue;
+      }
       try {
         await _backupPublishTo.get(directory: dir, ggLog: ggLog);
         await _changeRefsToLocal.get(directory: dir, ggLog: ggLog);
