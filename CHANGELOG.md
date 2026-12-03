@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Read git config values the way git writes them
+
+RepoFolderResolver.remoteUrl resolves quotes, escapes and inline comments
+A Windows path remote no longer comes back with doubled backslashes
+
 ## 4.21.0 - 2026-12-02
 
 ## 4.20.3 - 2026-12-02

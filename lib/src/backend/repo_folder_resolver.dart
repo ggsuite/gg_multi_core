@@ -288,7 +288,42 @@ class RepoFolderResolver {
     if (parts.length < 2) {
       return null;
     }
-    return parts.sublist(1).join('=').trim();
+    return configValue(parts.sublist(1).join('='));
+  }
+
+  /// The value of a git config line the way git reads it: quotes removed,
+  /// escapes (`\\`, `\"`, `\n`, `\t`, `\b`) resolved, an inline comment
+  /// (`#` or `;` outside quotes) and the surrounding whitespace dropped.
+  ///
+  /// git writes a Windows path like `C:\work\x.git` as `C:\\work\\x.git`.
+  /// A value continued on the next line (a trailing `\`) is not joined: git
+  /// never writes one, the line keeps its backslash.
+  static String configValue(String raw) {
+    const escapes = {'\\': '\\', '"': '"', 'n': '\n', 't': '\t', 'b': '\b'};
+    final value = StringBuffer();
+    var quoted = false;
+    // Unquoted whitespace, written only when a word follows it.
+    var space = '';
+    final chars = raw.trim().split('');
+    for (var i = 0; i < chars.length; i++) {
+      final char = chars[i];
+      if (!quoted && (char == '#' || char == ';')) break;
+      if (!quoted && (char == ' ' || char == '\t')) {
+        space += char;
+        continue;
+      }
+      value.write(space);
+      space = '';
+      if (char == '"') {
+        quoted = !quoted;
+      } else if (char == '\\' && i + 1 < chars.length) {
+        i++;
+        value.write(escapes[chars[i]] ?? chars[i]);
+      } else {
+        value.write(char);
+      }
+    }
+    return value.toString();
   }
 
   /// `<org>/<repo>` identity of [url] for remote comparison, or null.
