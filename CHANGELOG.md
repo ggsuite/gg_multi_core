@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.22.0 - 2026-12-03
+
+### Added
+
+- Add the blog post of the change
+
+### Changed
+
+- Read git config values the way git writes them
+
 ## 4.21.0 - 2026-12-02
 
 ## 4.20.3 - 2026-12-02

@@ -287,6 +287,51 @@ void main() {
         final dir = makeRepo('x', remoteUrl: 'https://host/r.git?a=b');
         expect(RepoFolderResolver.remoteUrl(dir), 'https://host/r.git?a=b');
       });
+
+      test('reads a Windows path the way git wrote it', () {
+        // git doubles every backslash when it writes the config.
+        const remote = r'C:\work\remotes\gg_foo.git';
+        final dir = Directory(path.join(workspace.path, 'x'))..createSync();
+        for (final args in [
+          ['init', '-q'],
+          ['remote', 'add', 'origin', remote],
+        ]) {
+          final result = Process.runSync(
+            'git',
+            args,
+            workingDirectory: dir.path,
+          );
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+        }
+        expect(
+          File(path.join(dir.path, '.git', 'config')).readAsStringSync(),
+          contains(r'C:\\work\\remotes\\gg_foo.git'),
+        );
+        expect(RepoFolderResolver.remoteUrl(dir), remote);
+      });
+    });
+
+    group('configValue', () {
+      test('resolves the escapes git knows', () {
+        expect(
+          RepoFolderResolver.configValue(r' a\\b\"c\nd\te\bf\x '),
+          'a\\b"c\nd\te\bfx',
+        );
+      });
+
+      test('removes quotes and keeps the whitespace inside them', () {
+        expect(RepoFolderResolver.configValue('"a  b" c'), 'a  b c');
+      });
+
+      test('drops an inline comment outside quotes', () {
+        expect(RepoFolderResolver.configValue('a b ; note'), 'a b');
+        expect(RepoFolderResolver.configValue('a # note'), 'a');
+        expect(RepoFolderResolver.configValue('"a # b"'), 'a # b');
+      });
+
+      test('keeps a trailing backslash', () {
+        expect(RepoFolderResolver.configValue(r'a\'), r'a\');
+      });
     });
 
     group('urlIdentity', () {

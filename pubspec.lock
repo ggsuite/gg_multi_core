@@ -397,10 +397,10 @@ packages:
     dependency: transitive
     description:
       name: gg_one_commit
-      sha256: "256ff4f4c2edcd0181934fc2172b6dd3bf1e23c9dca2eb4b2a47b53bdc741b91"
+      sha256: "9d9cd7aa256a3f6160f2a31cdee6d6f40b9a7dcaccbc0260851b4de3f4750665"
       url: "https://pub.dev"
     source: hosted
-    version: "2.12.1"
+    version: "2.13.0"
   gg_one_core:
     dependency: "direct main"
     description:
@@ -413,10 +413,10 @@ packages:
     dependency: transitive
     description:
       name: gg_one_do_publish
-      sha256: "79e33db2a85ae491a6760557906c89e6291674d388a5cd6c8c180152b456804f"
+      sha256: "99e57f932bdfb44a59372d39de1a4b990bd739fd70793a719993a83ba271cb18"
       url: "https://pub.dev"
     source: hosted
-    version: "2.14.0"
+    version: "2.15.0"
   gg_one_merge:
     dependency: transitive
     description:
