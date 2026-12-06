@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:gg_status_printer/gg_status_printer.dart';
 import 'package:gg_multi_core/src/backend/constants.dart';
 import 'package:gg_multi_core/src/backend/ticket_json.dart';
 import 'package:gg_multi_core/src/backend/ocean_migration.dart';
@@ -649,6 +650,106 @@ void main() {
         );
         expect(WorkspaceUtils.detectTicketPath(dotGg.path), ticket.path);
       });
+    });
+  });
+
+  group('WorkspaceUtils.requireTicketPath', () {
+    late Directory root;
+    late List<String> messages;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('requireTicketPath_');
+      Directory(path.join(root.path, ggMultiOceanFolder)).createSync();
+      makeTicket(root, 'T2');
+      makeTicket(root, 'T1');
+      messages = <String>[];
+    });
+
+    tearDown(() => root.deleteSync(recursive: true));
+
+    String require(String executionPath) =>
+        WorkspaceUtils.requireTicketPath(executionPath, ggLog: messages.add);
+
+    Matcher throwsMessage(String message) => throwsA(
+      isA<Exception>().having(
+        (e) => rmControls(e.toString()),
+        'message',
+        'Exception: $message',
+      ),
+    );
+
+    List<String> plain() => messages.map(rmControls).toList();
+
+    test('returns the ticket the path lies in', () {
+      final sub = Directory(path.join(root.path, 'T1', 'repo'))..createSync();
+      expect(require(sub.path), path.join(root.path, 'T1'));
+      expect(messages, isEmpty);
+    });
+
+    test('names a missing ticket folder of the workspace root', () {
+      final missing = path.join(root.path, 'T3');
+      expect(
+        () => require(missing),
+        throwsMessage('The folder $missing does not exist'),
+      );
+      expect(plain(), <String>[
+        'Please check the ticket name passed with -i.',
+        'To create the ticket, run gg do create ticket T3 -m "<message>"',
+        'Tickets in ${root.path}: T1, T2',
+      ]);
+    });
+
+    test('offers no ticket creation for a missing nested folder', () {
+      final missing = path.join(root.path, 'T1x', 'sub');
+      expect(
+        () => require(missing),
+        throwsMessage('The folder $missing does not exist'),
+      );
+      expect(plain(), <String>[
+        'Please check the ticket name passed with -i.',
+        'Tickets in ${root.path}: T1, T2',
+      ]);
+    });
+
+    test('says so when an existing folder lies in no ticket', () {
+      expect(
+        () => require(root.path),
+        throwsMessage('Not inside a ticket folder'),
+      );
+      expect(plain(), <String>[
+        'Please run this command inside a ticket folder.',
+        'Or name the ticket with -i <ticket>',
+        'Tickets in ${root.path}: T1, T2',
+      ]);
+    });
+
+    test('lists no tickets outside of a workspace or without any', () {
+      final outside = Directory.systemTemp.createTempSync('noWorkspace_');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      expect(
+        () => require(outside.path),
+        throwsMessage('Not inside a ticket folder'),
+      );
+      expect(
+        () => require(path.join(outside.path, 'T1')),
+        throwsMessage(
+          'The folder ${path.join(outside.path, 'T1')} '
+          'does not exist',
+        ),
+      );
+      expect(plain(), <String>[
+        'Please run this command inside a ticket folder.',
+        'Or name the ticket with -i <ticket>',
+        'Please check the ticket name passed with -i.',
+      ]);
+
+      // A workspace without tickets lists none either.
+      for (final t in ['T1', 'T2']) {
+        Directory(path.join(root.path, t)).deleteSync(recursive: true);
+      }
+      messages.clear();
+      expect(() => require(root.path), throwsException);
+      expect(plain(), hasLength(2));
     });
   });
 
