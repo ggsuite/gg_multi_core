@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:gg_console_colors/gg_console_colors.dart';
+import 'package:gg_log/gg_log.dart';
 import 'package:path/path.dart' as path;
 
 import 'package:gg_multi_core/src/backend/constants.dart';
@@ -128,23 +129,8 @@ class WorkspaceUtils {
   ///
   /// A pure predicate: it never renames anything, it only answers whether a
   /// workspace already exists here.
-  static bool isInsideExistingWorkspace(String directoryPath) {
-    var dir = Directory(_absolute(directoryPath));
-
-    while (true) {
-      if (!_isTrash(dir) && _holdsOcean(dir.path)) {
-        return true;
-      }
-
-      final parent = dir.parent;
-      if (parent.path == dir.path) {
-        // We reached the filesystem root without finding a workspace.
-        return false;
-      }
-
-      dir = parent;
-    }
-  }
+  static bool isInsideExistingWorkspace(String directoryPath) =>
+      _workspaceRootOf(directoryPath) != null;
 
   /// Walks up the directory tree to find a ticket directory and returns its
   /// path when found, otherwise `null`.
@@ -177,6 +163,51 @@ class WorkspaceUtils {
       }
       current = parent;
     }
+  }
+
+  /// Returns the ticket [executionPath] lies in ([detectTicketPath]), or
+  /// throws an [Exception] that says why there is none.
+  ///
+  /// Commands that only work inside a ticket use this. Before throwing, the
+  /// next step is logged to [ggLog]:
+  /// * [executionPath] does not exist — mostly a mistyped `-i <ticket>`, or
+  ///   a ticket that was never created: the folder is named, `gg do create
+  ///   ticket` is offered for a missing ticket of the workspace root.
+  /// * [executionPath] exists but lies in no ticket: run the command inside
+  ///   a ticket, or name one with `-i <ticket>`.
+  ///
+  /// Both list the tickets of the workspace [executionPath] belongs to.
+  static String requireTicketPath(
+    String executionPath, {
+    required GgLog ggLog,
+  }) {
+    final ticketPath = detectTicketPath(executionPath);
+    if (ticketPath != null) {
+      return ticketPath;
+    }
+
+    final folder = _absolute(executionPath);
+    final root = _workspaceRootOf(folder);
+
+    if (_typeOf(folder) == FileSystemEntityType.notFound) {
+      final name = path.basename(folder);
+      ggLog(cAction('Please check the ticket name passed with -i.'));
+      if (root != null &&
+          path.equals(path.dirname(folder), root) &&
+          isValidTicketName(name)) {
+        ggLog(
+          cAction('To create the ticket, run ') +
+              cCmd('gg do create ticket $name -m "<message>"'),
+        );
+      }
+      _logTickets(root, ggLog);
+      throw Exception(cDetail('The folder $folder does not exist'));
+    }
+
+    ggLog(cAction('Please run this command inside a ticket folder.'));
+    ggLog(cAction('Or name the ticket with ') + cCmd('-i <ticket>'));
+    _logTickets(root, ggLog);
+    throw Exception(cDetail('Not inside a ticket folder'));
   }
 
   /// Returns `true` when [directory] is a ticket folder, i.e. when it holds
@@ -415,6 +446,37 @@ class WorkspaceUtils {
   // ######################
   // Private
   // ######################
+
+  // ...........................................................................
+  /// The workspace root [directoryPath] lies in: the nearest folder on the
+  /// way up that holds a `.ocean` (or legacy `.master`), the trash excluded.
+  /// `null` when there is none. [directoryPath] does not have to exist.
+  static String? _workspaceRootOf(String directoryPath) {
+    var dir = Directory(_absolute(directoryPath));
+    while (true) {
+      if (!_isTrash(dir) && _holdsOcean(dir.path)) {
+        return dir.path;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) {
+        return null;
+      }
+      dir = parent;
+    }
+  }
+
+  // ...........................................................................
+  /// Logs the tickets of the workspace [root], if there is one with tickets.
+  static void _logTickets(String? root, GgLog ggLog) {
+    if (root == null) {
+      return;
+    }
+    final names = ticketDirs(root).map((d) => path.basename(d.path)).toList();
+    if (names.isEmpty) {
+      return;
+    }
+    ggLog(cDetail('Tickets in $root: ${names.join(', ')}'));
+  }
 
   // ...........................................................................
   /// The direct subdirectories of [parentPath] that are tickets. Hidden

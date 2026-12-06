@@ -12,9 +12,13 @@ import 'package:path/path.dart' as path;
 import 'package:test/test.dart';
 
 void main() {
+  // The working directory when the file is loaded — the package root. Tests
+  // of other files in the same process change Directory.current too, so a
+  // directory captured in a test may be another test's temp folder, deleted
+  // by the time it is restored.
+  final packageRoot = Directory.current.path;
   group('migrateMasterFolderToOcean', () {
     late Directory tempRoot;
-    late String originalCwd;
     final messages = <String>[];
 
     String oceanPath() => path.join(tempRoot.path, ggMultiOceanFolder);
@@ -30,12 +34,11 @@ void main() {
       // from tempRoot compare equal to what Directory.current reports.
       final tmp = await Directory.systemTemp.createTemp('ocean_migration_');
       tempRoot = Directory(await tmp.resolveSymbolicLinks());
-      originalCwd = Directory.current.path;
       messages.clear();
     });
 
     tearDown(() async {
-      Directory.current = originalCwd;
+      Directory.current = packageRoot;
       await tempRoot.delete(recursive: true);
     });
 

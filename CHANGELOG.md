@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Add requireTicketPath that explains why a path lies in no ticket
+
 ## 4.22.0 - 2026-12-03
 
 ### Added
