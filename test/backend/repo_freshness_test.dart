@@ -7,6 +7,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gg_console_colors/gg_console_colors.dart';
 import 'package:gg_git/gg_git.dart';
 import 'package:gg_git/gg_git_test_helpers.dart';
 import 'package:gg_log/gg_log.dart';
@@ -248,6 +249,133 @@ void main() {
       });
     });
 
+    group('get with stashChanges', () {
+      /// Publishes a commit [local] does not have yet and returns its hash.
+      Future<String> pushFromElsewhere() async {
+        final other = await cloneOfRemote();
+        await addAndCommitSampleFile(other, fileName: 'other.txt');
+        await git(other, ['push']);
+        final head = await git(other, ['rev-parse', 'HEAD']);
+        other.deleteSync(recursive: true);
+        return head;
+      }
+
+      Future<RepoBlocker?> stashAndUpdate({bool dryRun = false}) =>
+          repoFreshness.get(
+            ggLog: ggLog,
+            directory: local,
+            stashChanges: true,
+            dryRun: dryRun,
+            label: 'org/repo',
+          );
+
+      test('stashes uncommitted and untracked changes, keeps the stash '
+          'and updates', () async {
+        final expected = await pushFromElsewhere();
+        await updateSampleFileWithoutCommitting(local);
+        File(path.join(local.path, 'untracked.txt')).writeAsStringSync('x');
+
+        expect(await stashAndUpdate(), isNull);
+
+        expect(await git(local, ['rev-parse', 'HEAD']), expected);
+        expect(await git(local, ['status', '--porcelain']), isEmpty);
+        expect(
+          await git(local, ['stash', 'list']),
+          contains(RepoFreshness.stashMessage),
+        );
+        expect(
+          await git(local, ['show', '--name-only', '--format=', 'stash@{0}^3']),
+          'untracked.txt',
+        );
+        expect(
+          messages.map(rmConsoleColors),
+          contains('Stashed the local changes of org/repo'),
+        );
+      });
+
+      test('is not stopped by stashes that are already there', () async {
+        final expected = await pushFromElsewhere();
+        await updateSampleFileWithoutCommitting(local);
+        await git(local, ['stash']);
+
+        expect(await stashAndUpdate(), isNull);
+        expect(await git(local, ['rev-parse', 'HEAD']), expected);
+      });
+
+      test('leaves a feature branch for the default branch and '
+          'updates it', () async {
+        final expected = await pushFromElsewhere();
+        await createBranch(local, 'feature');
+        await updateAndCommitSampleFile(local);
+        final featureHead = await git(local, ['rev-parse', 'HEAD']);
+        await updateSampleFileWithoutCommitting(local);
+
+        expect(await stashAndUpdate(), isNull);
+
+        expect(await git(local, ['rev-parse', '--abbrev-ref', 'HEAD']), 'main');
+        expect(await git(local, ['rev-parse', 'HEAD']), expected);
+        // The commits of the feature branch stay on it.
+        expect(await git(local, ['rev-parse', 'feature']), featureHead);
+        expect(
+          messages.map(rmConsoleColors),
+          containsAll([
+            'Stashed the local changes of org/repo',
+            'Switched org/repo from feature to main',
+          ]),
+        );
+      });
+
+      test('still reports commits the default branch has not pushed', () async {
+        await updateAndCommitSampleFile(local);
+
+        expect(await stashAndUpdate(), RepoBlocker.unpushedCommits);
+      });
+
+      test('reports the feature branch when the default branch cannot be '
+          'checked out', () async {
+        await createBranch(local, 'feature');
+
+        final result = await RepoFreshness(
+          ggLog: ggLog,
+          defaultBranch: _FixedDefaultBranch(ggLog: ggLog),
+        ).get(ggLog: ggLog, directory: local, stashChanges: true);
+
+        expect(result, RepoBlocker.featureBranch);
+        expect(
+          await git(local, ['rev-parse', '--abbrev-ref', 'HEAD']),
+          'feature',
+        );
+        expect(
+          rmConsoleColors(messages.last),
+          startsWith(
+            'Could not switch ${path.basename(local.path)} to missing:',
+          ),
+        );
+      });
+
+      test('a dry run only tells what it would do', () async {
+        await createBranch(local, 'feature');
+        await updateSampleFileWithoutCommitting(local);
+        final status = await git(local, ['status', '--porcelain']);
+
+        expect(await stashAndUpdate(dryRun: true), isNull);
+
+        expect(
+          await git(local, ['rev-parse', '--abbrev-ref', 'HEAD']),
+          'feature',
+        );
+        expect(await git(local, ['status', '--porcelain']), status);
+        expect(await git(local, ['stash', 'list']), isEmpty);
+        expect(
+          messages.map(rmConsoleColors),
+          containsAll([
+            'Would stash the local changes of org/repo',
+            'Would switch org/repo from feature to main',
+          ]),
+        );
+      });
+    });
+
     group('exec', () {
       test('reports that the repository is up to date', () async {
         await repoFreshness.exec(directory: local, ggLog: ggLog);
@@ -341,6 +469,27 @@ void main() {
         );
       });
 
+      test('puts local work aside with stashChanges', () async {
+        final other = await cloneOfRemote();
+        addTearDown(() => other.deleteSync(recursive: true));
+        await updateSampleFileWithoutCommitting(local);
+        await createBranch(other, 'feature');
+
+        await repoFreshness.updateAll(
+          ggLog: ggLog,
+          directories: [local, other],
+          workspacePath: local.parent.path,
+          stashChanges: true,
+        );
+
+        expect(await git(local, ['status', '--porcelain']), isEmpty);
+        expect(await git(other, ['rev-parse', '--abbrev-ref', 'HEAD']), 'main');
+        expect(
+          messages.map(rmConsoleColors),
+          contains('Stashed the local changes of ${path.basename(local.path)}'),
+        );
+      });
+
       test('names every blocked repository at once', () async {
         final other = await cloneOfRemote();
         addTearDown(() => other.deleteSync(recursive: true));
@@ -425,6 +574,17 @@ void main() {
       });
     });
   });
+}
+
+/// A [DefaultBranch] that names a branch the repository does not have.
+class _FixedDefaultBranch extends DefaultBranch {
+  _FixedDefaultBranch({required super.ggLog});
+
+  @override
+  Future<String> get({
+    required GgLog ggLog,
+    required Directory directory,
+  }) async => 'missing';
 }
 
 /// An [IsFeatureBranch] that never sees a feature branch.
