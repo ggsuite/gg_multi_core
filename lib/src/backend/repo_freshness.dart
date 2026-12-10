@@ -79,9 +79,10 @@ class RepoFreshnessException implements Exception {
 /// package that has since been renamed, split or removed. Updating first turns
 /// every complaint that follows into a real one.
 ///
-/// Nothing is ever updated over local work: a repository that is on a feature
-/// branch, dirty, stashed or ahead of its remote is reported as blocked and
-/// left exactly as it is.
+/// By default nothing is ever updated over local work: a repository that is
+/// on a feature branch, dirty, stashed or ahead of its remote is reported as
+/// blocked and left exactly as it is. With `stashChanges` the local work is
+/// put aside instead, see [get].
 class RepoFreshness extends GgGitBase<RepoBlocker?> {
   /// Constructor.
   RepoFreshness({
@@ -90,8 +91,10 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
     Fetch? fetch,
     IsCommitted? isCommitted,
     IsFeatureBranch? isFeatureBranch,
+    DefaultBranch? defaultBranch,
     this._gitRetry = const GitRetry(),
   }) : _fetch = fetch ?? Fetch(ggLog: ggLog),
+       _defaultBranch = defaultBranch ?? DefaultBranch(ggLog: ggLog),
        _isCommitted = isCommitted ?? IsCommitted(ggLog: ggLog),
        _isFeatureBranch = isFeatureBranch ?? IsFeatureBranch(ggLog: ggLog),
        super(
@@ -124,12 +127,21 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
   ///
   /// With [mirrorTags] the fetch also makes the tags of the checkout a copy
   /// of the remote's (gg_git's `Fetch`).
+  ///
+  /// With [stashChanges] local work no longer blocks the update: uncommitted
+  /// changes, untracked files included, are stashed and stay in the stash, a
+  /// feature branch is left for the default branch, and stashes already
+  /// there are ignored. Commits the default branch has but its remote does
+  /// not still block — they cannot be put aside. Each step is logged with
+  /// [label], by default the folder name.
   @override
   Future<RepoBlocker?> get({
     required GgLog ggLog,
     required Directory directory,
     bool dryRun = false,
     bool mirrorTags = false,
+    bool stashChanges = false,
+    String? label,
   }) async {
     // A workspace folder counts as a repository as soon as it holds a
     // manifest, so it may well have no git checkout at all. git itself is
@@ -162,16 +174,44 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
       }
     }
 
-    if (await _isFeatureBranch.get(ggLog: ggLog, directory: directory)) {
-      return RepoBlocker.featureBranch;
-    }
+    final onFeatureBranch = await _isFeatureBranch.get(
+      ggLog: ggLog,
+      directory: directory,
+    );
 
-    if (!await _isCommitted.get(ggLog: ggLog, directory: directory)) {
-      return RepoBlocker.uncommittedChanges;
-    }
+    if (stashChanges) {
+      label ??= path.basename(directory.path);
+      if (!await _isCommitted.get(ggLog: ggLog, directory: directory)) {
+        await _stash(directory, label: label, ggLog: ggLog, dryRun: dryRun);
+      }
+      if (onFeatureBranch) {
+        final switched = await _switchToDefaultBranch(
+          directory,
+          label: label,
+          ggLog: ggLog,
+          dryRun: dryRun,
+        );
+        if (!switched) {
+          return RepoBlocker.featureBranch;
+        }
+        // A dry run stays on the feature branch, so everything below would
+        // judge the wrong branch.
+        if (dryRun) {
+          return null;
+        }
+      }
+    } else {
+      if (onFeatureBranch) {
+        return RepoBlocker.featureBranch;
+      }
 
-    if ((await _git(directory, ['stash', 'list'])).isNotEmpty) {
-      return RepoBlocker.stashedChanges;
+      if (!await _isCommitted.get(ggLog: ggLog, directory: directory)) {
+        return RepoBlocker.uncommittedChanges;
+      }
+
+      if ((await _git(directory, ['stash', 'list'])).isNotEmpty) {
+        return RepoBlocker.stashedChanges;
+      }
     }
 
     // One fetch brings the branches and the default branch the remote
@@ -243,6 +283,9 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
   /// remote afterwards — fetched and fast-forwarded, [mirrorTags] included —
   /// so a caller that needs that state next does not fetch it a second time.
   /// Never called in a dry run.
+  ///
+  /// With [stashChanges] local work is put aside instead of blocking, see
+  /// [get].
   Future<void> updateAll({
     required GgLog ggLog,
     required Iterable<Directory> directories,
@@ -250,6 +293,7 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
     int? maxParallel,
     bool dryRun = false,
     bool mirrorTags = false,
+    bool stashChanges = false,
     void Function(Directory directory)? onUpToDate,
   }) async {
     maxParallel ??= gg.GgParallelism.network;
@@ -262,6 +306,8 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
         directory: repos[index],
         dryRun: dryRun,
         mirrorTags: mirrorTags,
+        stashChanges: stashChanges,
+        label: _label(repos[index], workspacePath),
       );
       if (blockers[index] == null && !dryRun) {
         onUpToDate?.call(repos[index]);
@@ -295,7 +341,75 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
   final Fetch _fetch;
   final IsCommitted _isCommitted;
   final IsFeatureBranch _isFeatureBranch;
+  final DefaultBranch _defaultBranch;
   final GitRetry _gitRetry;
+
+  // ...........................................................................
+  /// Stashes the uncommitted changes of [directory], untracked files
+  /// included. The stash stays: the changes are back with `git stash pop`.
+  Future<void> _stash(
+    Directory directory, {
+    required String label,
+    required GgLog ggLog,
+    required bool dryRun,
+  }) async {
+    if (!dryRun) {
+      await waitUntilUnlocked(directory: directory, ggLog: ggLog);
+      await _git(directory, [
+        'stash',
+        'push',
+        '--include-untracked',
+        '--message',
+        stashMessage,
+      ]);
+    }
+    ggLog(
+      cWarn('${dryRun ? 'Would stash' : 'Stashed'} the local changes of ') +
+          cPath(label),
+    );
+  }
+
+  /// The message of a stash [get] creates.
+  static const stashMessage = 'gg: stashed before updating to the remote';
+
+  // ...........................................................................
+  /// Checks out the default branch of [directory]. Returns false when git
+  /// refuses, e.g. because the branch exists neither locally nor on the
+  /// remote; the repository then stays where it is.
+  Future<bool> _switchToDefaultBranch(
+    Directory directory, {
+    required String label,
+    required GgLog ggLog,
+    required bool dryRun,
+  }) async {
+    final branch = await _git(directory, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    final defaultBranch = await _defaultBranch.get(
+      ggLog: ggLog,
+      directory: directory,
+    );
+    if (!dryRun) {
+      await waitUntilUnlocked(directory: directory, ggLog: ggLog);
+      final result = await processWrapper.run('git', [
+        'checkout',
+        defaultBranch,
+      ], workingDirectory: directory.path);
+      if (result.exitCode != 0) {
+        ggLog(
+          cError(
+            'Could not switch $label to $defaultBranch: '
+            '${result.stderr.toString().trim()}',
+          ),
+        );
+        return false;
+      }
+    }
+    ggLog(
+      cWarn('${dryRun ? 'Would switch' : 'Switched'} ') +
+          cPath(label) +
+          cWarn(' from $branch to $defaultBranch'),
+    );
+    return true;
+  }
 
   // ...........................................................................
   /// Asks the remote which branch it declares as its default, for a checkout

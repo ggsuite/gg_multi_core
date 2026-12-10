@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.24.0 - 2026-12-10
+
+### Changed
+
+- Let RepoFreshness stash local work
+- Describe RepoFreshness in the README
+
 ## 4.23.0 - 2026-12-06
 
 ### Added

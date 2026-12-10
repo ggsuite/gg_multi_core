@@ -72,6 +72,12 @@ the foundation the other members of the family (`gg_multi_workspace`,
   the `.gg` folder of the copied directory, so a file a repository
   tracks under one of their names, e.g. `test/data/ticket.json`, is
   copied.
+- **Freshness** (`repo_freshness.dart`): `RepoFreshness` fast-forwards a
+  checkout to the remote branch it tracks; `updateAll` does it for many
+  and names every checkout that holds local work at once. With
+  `stashChanges` local work is put aside instead: changes are stashed
+  and stay in the stash, a feature branch is left for the default
+  branch; only unpushed commits on the default branch still block.
 - **Git helpers** (`git_snapshot.dart`): `runGit` and
   `captureUncommitted`, shared by the push and publish flows.
 - **Process running** (`process_runner.dart`): the family's single
