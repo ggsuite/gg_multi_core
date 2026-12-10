@@ -5,10 +5,7 @@
 ### Changed
 
 - Let RepoFreshness stash local work
-
-stashChanges stashes uncommitted and untracked changes and keeps the stash
-A feature branch is left for the default branch; existing stashes no longer block
-Unpushed commits on the default branch still block
+- Describe RepoFreshness in the README
 
 ## 4.23.0 - 2026-12-06
 
