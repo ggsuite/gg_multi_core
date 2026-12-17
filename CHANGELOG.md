@@ -5,9 +5,7 @@
 ### Changed
 
 - Reset rewritten history, report stale ocean copies
-
-RepoFreshness resets a checkout whose remote history was rewritten and keeps the old state on a backup branch
-addMissingBetween reports a repo it cannot refresh and throws with strict
+- Describe the reset of rewritten history
 
 ## 4.24.0 - 2026-12-10
 

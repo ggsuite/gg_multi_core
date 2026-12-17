@@ -77,7 +77,10 @@ the foundation the other members of the family (`gg_multi_workspace`,
   and names every checkout that holds local work at once. With
   `stashChanges` local work is put aside instead: changes are stashed
   and stay in the stash, a feature branch is left for the default
-  branch; only unpushed commits on the default branch still block.
+  branch; only unpushed commits on the default branch still block. A
+  checkout whose remote history was rewritten — every commit ahead is
+  on the remote under another hash — is reset to the remote, its old
+  state kept on a `backup/<branch>-before-reset-<time>` branch.
 - **Git helpers** (`git_snapshot.dart`): `runGit` and
   `captureUncommitted`, shared by the push and publish flows.
 - **Process running** (`process_runner.dart`): the family's single
