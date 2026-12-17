@@ -197,6 +197,99 @@ void main() {
         );
       });
 
+      group('when the remote history was rewritten', () {
+        /// Rewrites the last commit of the remote under a new hash and adds
+        /// one on top — what a force push after a rebase leaves behind.
+        Future<String> rewriteRemote() async {
+          final other = await cloneOfRemote();
+          await git(other, [
+            'commit',
+            '--amend',
+            '--no-edit',
+            '--date=2000-01-01T00:00:00',
+          ]);
+          await addAndCommitSampleFile(other, fileName: 'other.txt');
+          await git(other, ['push', '--force']);
+          final head = await git(other, ['rev-parse', 'HEAD']);
+          other.deleteSync(recursive: true);
+          return head;
+        }
+
+        test(
+          'resets to the remote and keeps the old state on a branch',
+          () async {
+            final old = await git(local, ['rev-parse', 'HEAD']);
+            final expected = await rewriteRemote();
+
+            expect(
+              await repoFreshness.get(ggLog: ggLog, directory: local),
+              isNull,
+            );
+            expect(await git(local, ['rev-parse', 'HEAD']), expected);
+
+            final backups = await git(local, [
+              'branch',
+              '--list',
+              'backup/main-before-reset-*',
+              '--format=%(refname:short)',
+            ]);
+            expect(backups.split('\n'), hasLength(1));
+            expect(await git(local, ['rev-parse', backups]), old);
+            expect(
+              messages.map(rmConsoleColors).last,
+              allOf(
+                startsWith('Reset ${path.basename(local.path)} to '),
+                contains('history was rewritten on the remote'),
+                contains(backups),
+              ),
+            );
+          },
+        );
+
+        test('a dry run only tells what it would do', () async {
+          final old = await git(local, ['rev-parse', 'HEAD']);
+          await rewriteRemote();
+          await git(local, ['fetch']);
+
+          expect(
+            await repoFreshness.get(
+              ggLog: ggLog,
+              directory: local,
+              dryRun: true,
+              label: 'org/repo',
+            ),
+            isNull,
+          );
+          expect(await git(local, ['rev-parse', 'HEAD']), old);
+          expect(await git(local, ['branch', '--list', 'backup/*']), isEmpty);
+          expect(
+            rmConsoleColors(messages.last),
+            startsWith('Would reset org/repo to '),
+          );
+        });
+
+        test('still reports a commit of its own', () async {
+          await rewriteRemote();
+          await addAndCommitSampleFile(local, fileName: 'mine.txt');
+
+          expect(
+            await repoFreshness.get(ggLog: ggLog, directory: local),
+            RepoBlocker.unpushedCommits,
+          );
+          expect(await git(local, ['branch', '--list', 'backup/*']), isEmpty);
+        });
+      });
+
+      test('names the backup branch after the branch and the time', () {
+        expect(
+          RepoFreshness.backupBranchName(
+            'main',
+            DateTime(2026, 12, 7, 9, 5, 3),
+          ),
+          'backup/main-before-reset-20261207-090503',
+        );
+      });
+
       test('reports a branch without an upstream', () async {
         await git(local, ['branch', '--unset-upstream']);
 

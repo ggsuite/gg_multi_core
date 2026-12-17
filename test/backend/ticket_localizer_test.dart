@@ -1529,11 +1529,13 @@ void main() {
       Future<List<String>> addMissing({
         Set<String>? breaking,
         bool withHook = true,
+        bool strict = false,
       }) => localizer.addMissingBetween(
         ticketDir: ticket,
         addReposBetween: withHook ? addReposBetween : null,
         ggLog: ggLog,
         breaking: breaking,
+        strict: strict,
       );
 
       test('adds the repos between the recorded breaking releases and the '
@@ -1602,15 +1604,62 @@ void main() {
         expect(messages, isEmpty);
       });
 
-      test('adds nothing when the ocean copy cannot be refreshed', () async {
+      group('when the ocean copy cannot be refreshed', () {
+        setUp(() async {
+          await ticketMissingC();
+          refreshRuns(() => throw Exception('c has uncommitted changes'));
+          messages.clear();
+        });
+
+        test('adds nothing and reports the repos and the error', () async {
+          expect(await addMissing(), isEmpty);
+
+          expect(addCalls, isEmpty);
+          expect(messages, [
+            for (final line in <String>[
+              ...missingBetweenReport(['c'], breaking: ['d']),
+              ...staleOceanReport('c has uncommitted changes'),
+            ])
+              rmControls(line),
+          ]);
+        });
+
+        test('throws with strict', () async {
+          await expectLater(
+            addMissing(strict: true),
+            throwsA(
+              isA<Exception>().having(
+                (e) => rmControls(e.toString()),
+                'message',
+                contains('The ticket lacks c. The reports above name'),
+              ),
+            ),
+          );
+          expect(addCalls, isEmpty);
+        });
+      });
+
+      test('throws with strict when the add leaves a repo out', () async {
         await ticketMissingC();
-        refreshRuns(() => throw Exception('c has uncommitted changes'));
-        messages.clear();
+        added = <String>[];
+        claimed = <String>['c'];
 
-        expect(await addMissing(), isEmpty);
+        await expectLater(
+          addMissing(strict: true),
+          throwsA(
+            isA<Exception>().having(
+              (e) => rmControls(e.toString()),
+              'message',
+              contains('The ticket lacks c.'),
+            ),
+          ),
+        );
+      });
 
-        expect(addCalls, isEmpty);
-        expect(messages, isEmpty);
+      test('passes with strict when every repo landed', () async {
+        await ticketMissingC();
+
+        expect(await addMissing(strict: true), ['c']);
       });
 
       test('reports a failing add and returns only what landed in the '

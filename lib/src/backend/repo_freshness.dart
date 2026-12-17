@@ -255,7 +255,17 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
     final ahead = int.parse(behindAhead.last);
 
     if (ahead > 0) {
-      return RepoBlocker.unpushedCommits;
+      if (!await _onlyRewritten(directory, upstream)) {
+        return RepoBlocker.unpushedCommits;
+      }
+      await _resetToRewritten(
+        directory,
+        upstream: upstream,
+        label: label ?? path.basename(directory.path),
+        ggLog: ggLog,
+        dryRun: dryRun,
+      );
+      return null;
     }
 
     if (behind > 0 && !dryRun) {
@@ -371,6 +381,54 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
 
   /// The message of a stash [get] creates.
   static const stashMessage = 'gg: stashed before updating to the remote';
+
+  // ...........................................................................
+  /// Whether every commit of [directory] that [upstream] lacks is there under
+  /// another hash — the remote history was rewritten, nothing is local work.
+  /// `git cherry` marks such a commit with `-`, a commit of its own with `+`.
+  Future<bool> _onlyRewritten(Directory directory, String upstream) async {
+    final cherry = await _git(directory, ['cherry', upstream, 'HEAD']);
+    final lines = cherry.split('\n').where((l) => l.trim().isNotEmpty);
+    return lines.isNotEmpty && lines.every((l) => l.startsWith('-'));
+  }
+
+  // ...........................................................................
+  /// Moves [directory] to [upstream], whose rewritten history holds every
+  /// commit of the checkout already. The old state stays on a backup branch,
+  /// named in the log.
+  Future<void> _resetToRewritten(
+    Directory directory, {
+    required String upstream,
+    required String label,
+    required GgLog ggLog,
+    required bool dryRun,
+  }) async {
+    final branch = await _git(directory, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    final backup = backupBranchName(branch, DateTime.now());
+    if (!dryRun) {
+      await waitUntilUnlocked(directory: directory, ggLog: ggLog);
+      await _git(directory, ['branch', backup]);
+      await _git(directory, ['reset', '--hard', upstream]);
+    }
+    ggLog(
+      cWarn('${dryRun ? 'Would reset' : 'Reset'} ') +
+          cPath(label) +
+          cWarn(
+            ' to $upstream: its history was rewritten on the remote. '
+            'The old state ${dryRun ? 'would stay' : 'stays'} on $backup.',
+          ),
+    );
+  }
+
+  /// The branch that keeps the state of [branch] before a reset at [time],
+  /// e.g. `backup/main-before-reset-20261217-143005`.
+  static String backupBranchName(String branch, DateTime time) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final stamp =
+        '${time.year}${two(time.month)}${two(time.day)}-'
+        '${two(time.hour)}${two(time.minute)}${two(time.second)}';
+    return 'backup/$branch-before-reset-$stamp';
+  }
 
   // ...........................................................................
   /// Checks out the default branch of [directory]. Returns false when git
