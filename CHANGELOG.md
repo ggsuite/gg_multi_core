@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.25.0 - 2026-12-17
+
+### Changed
+
+- Reset rewritten history, report stale ocean copies
+- Describe the reset of rewritten history
+
 ## 4.24.0 - 2026-12-10
 
 ### Changed

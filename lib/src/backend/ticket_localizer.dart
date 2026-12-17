@@ -580,14 +580,17 @@ class TicketLocalizer {
   /// edge only a stale checkout still has must not drag a repo into the
   /// ticket.
   ///
-  /// Like every missing repo, these never block: a copy that cannot be
-  /// refreshed — local work, no remote — is left to the reports of the
-  /// checks, and an add that fails is reported with its error.
+  /// A copy that cannot be refreshed — local work, no remote — is not
+  /// added: the repos and the refresh error are reported. An add that fails
+  /// is reported with its error. By default neither blocks; with [strict]
+  /// both throw, naming the repos still missing — what the publish gate
+  /// would refuse later must not pass now.
   Future<List<String>> addMissingBetween({
     required Directory ticketDir,
     required AddReposBetween? addReposBetween,
     required GgLog ggLog,
     Set<String>? breaking,
+    bool strict = false,
   }) async {
     final ticketPath = path.absolute(ticketDir.path);
     final oceanPath = _oceanPathOf(ticketDir);
@@ -614,7 +617,13 @@ class TicketLocalizer {
     }
     // The refresh touches ocean repos only: what breaks stays the same. A
     // copy it cannot refresh cannot be copied either.
-    if (await _refreshOceanRepos(ticketDir, names) != null) {
+    final staleOceanError = await _refreshOceanRepos(ticketDir, names);
+    if (staleOceanError != null) {
+      <String>[
+        ...missingBetweenReport(names, breaking: releases),
+        ...staleOceanReport(staleOceanError),
+      ].forEach(ggLog);
+      _throwWhenStillMissing(names, strict: strict);
       return const <String>[];
     }
     names = await between();
@@ -643,7 +652,28 @@ class TicketLocalizer {
     }
     // What the add claims is not what counts: a repo it could not copy would
     // be added again and again.
-    return ticketRepos().difference(before).toList()..sort();
+    final landed = ticketRepos().difference(before).toList()..sort();
+    _throwWhenStillMissing(
+      names.where((n) => !landed.contains(n)).toList(),
+      strict: strict,
+    );
+    return landed;
+  }
+
+  /// Throws with [strict] when [missing] names repos the ticket still lacks.
+  static void _throwWhenStillMissing(
+    List<String> missing, {
+    required bool strict,
+  }) {
+    if (!strict || missing.isEmpty) {
+      return;
+    }
+    throw Exception(
+      cError(
+        'The ticket lacks ${missing.join(', ')}. '
+        'The reports above name the cause and the command.',
+      ),
+    );
   }
 
   // ...........................................................................
