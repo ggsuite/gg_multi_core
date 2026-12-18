@@ -81,6 +81,9 @@ the foundation the other members of the family (`gg_multi_workspace`,
   checkout whose remote history was rewritten — every commit ahead is
   on the remote under another hash — is reset to the remote, its old
   state kept on a `backup/<branch>-before-reset-<time>` branch.
+  `RepoFreshnessException` names, below each blocked checkout, the
+  probable cause and the `git -C <folder>` commands that resolve it
+  (`RepoBlocker.hints`).
 - **Git helpers** (`git_snapshot.dart`): `runGit` and
   `captureUncommitted`, shared by the push and publish flows.
 - **Process running** (`process_runner.dart`): the family's single

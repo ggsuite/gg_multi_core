@@ -58,6 +58,55 @@ void main() {
     }
   });
 
+  group('RepoBlocker', () {
+    group('hints', () {
+      test('name the cause and the commands for the folder', () {
+        expect(RepoBlocker.unpushedCommits.hints('/ocean/org/repo'), [
+          startsWith('Probably the history was rewritten on the remote'),
+          'git -C /ocean/org/repo log --oneline "@{u}..HEAD"',
+          'To drop them, keep them on a branch and reset to the remote:',
+          'git -C /ocean/org/repo branch backup/before-reset',
+          'git -C /ocean/org/repo reset --hard "@{u}"',
+        ]);
+        expect(RepoBlocker.uncommittedChanges.hints('r'), [
+          startsWith('Probably an editor or a tool changed files'),
+          'git -C r stash --include-untracked',
+        ]);
+        expect(RepoBlocker.stashedChanges.hints('r'), [
+          startsWith('Look at the stashes'),
+          'git -C r stash list',
+          'git -C r stash clear',
+        ]);
+        expect(RepoBlocker.featureBranch.hints('r'), [
+          startsWith('Probably work was started in this copy'),
+          'git -C r checkout main',
+        ]);
+      });
+
+      test('quote a folder with a space', () {
+        expect(
+          RepoBlocker.stashedChanges.hints(r'C:\Users\A B\repo')[1],
+          r'git -C "C:\Users\A B\repo" stash list',
+        );
+      });
+
+      test('are empty for what does not stop the run', () {
+        expect(RepoBlocker.notAGitRepo.hints('r'), isEmpty);
+        expect(RepoBlocker.noUpstream.hints('r'), isEmpty);
+      });
+    });
+  });
+
+  group('RepoFreshnessException', () {
+    test('runs the commands on the label without a path', () {
+      final report = rmConsoleColors(
+        RepoFreshnessException({'org/repo': RepoBlocker.stashedChanges})
+            .toString(),
+      );
+      expect(report, contains('    git -C org/repo stash list'));
+    });
+  });
+
   group('RepoFreshness', () {
     group('get', () {
       test('leaves a repository that is already up to date alone', () async {
@@ -608,11 +657,15 @@ void main() {
           exception.toString(),
           contains('are not on the state of their remote'),
         );
-        expect(exception.toString(), contains('has uncommitted changes'));
+        final report = rmConsoleColors(exception.toString());
+        expect(report, contains('has uncommitted changes'));
+        // Every repository gets the commands for its own folder.
         expect(
-          exception.toString(),
-          contains('Commit, push or stash the changes'),
+          report,
+          contains('git -C ${local.absolute.path} stash --include-untracked'),
         );
+        expect(report, contains('git -C ${other.absolute.path} checkout main'));
+        expect(report, endsWith('Then run the command again.'));
       });
 
       test('a dry run reports the blockers instead of throwing', () async {

@@ -47,6 +47,43 @@ enum RepoBlocker {
   /// Whether a repository in this state ends the run instead of being
   /// skipped.
   final bool blocksTheRun;
+
+  /// The probable cause of this state and the commands that resolve it for
+  /// the checkout in [dir], one line each.
+  ///
+  /// The commands work in bash, PowerShell and cmd alike: each one stands
+  /// on a line of its own, and `@{u}` is quoted, because PowerShell reads
+  /// it as a hash table otherwise.
+  List<String> hints(String dir) {
+    final git = 'git -C ${_quoted(dir)}';
+    return switch (this) {
+      featureBranch => <String>[
+        'Probably work was started in this copy. Move it to a ticket, '
+            'then switch back:',
+        '$git checkout main',
+      ],
+      uncommittedChanges => <String>[
+        'Probably an editor or a tool changed files. Put them aside with:',
+        '$git stash --include-untracked',
+      ],
+      stashedChanges => <String>[
+        'Look at the stashes, then drop them once they are not needed:',
+        '$git stash list',
+        '$git stash clear',
+      ],
+      unpushedCommits => <String>[
+        'Probably the history was rewritten on the remote (force push), or '
+            'work was committed in this copy. Look at the commits:',
+        '$git log --oneline "@{u}..HEAD"',
+        'To drop them, keep them on a branch and reset to the remote:',
+        '$git branch backup/before-reset',
+        '$git reset --hard "@{u}"',
+      ],
+      notAGitRepo || noUpstream => const <String>[],
+    };
+  }
+
+  static String _quoted(String dir) => dir.contains(' ') ? '"$dir"' : dir;
 }
 
 /// Thrown when repositories could not be brought to their remote state.
@@ -55,20 +92,32 @@ enum RepoBlocker {
 /// time would cost the user a full run per repository.
 class RepoFreshnessException implements Exception {
   /// Constructor.
-  RepoFreshnessException(this.blocked);
+  RepoFreshnessException(this.blocked, {this.paths = const {}});
 
   /// The blocked repositories and the reason each one is blocked.
   final Map<String, RepoBlocker> blocked;
 
+  /// The folder of each repository in [blocked], by its label; the
+  /// commands of the report run on it. A label without one is used as is.
+  final Map<String, String> paths;
+
   @override
   String toString() {
     final lines = <String>[
-      'The following repositories are not on the state of their remote:',
-      for (final entry in blocked.entries)
-        '  ${entry.key} ${entry.value.description}',
-      'Commit, push or stash the changes, then run the command again.',
+      cError(
+        'The following repositories are not on the state of their '
+        'remote:',
+      ),
+      for (final MapEntry(key: label, value: blocker) in blocked.entries) ...[
+        cError('  $label ${blocker.description}'),
+        for (final hint in blocker.hints(paths[label] ?? label))
+          hint.startsWith('git ')
+              ? '    ${cCmd(hint)}'
+              : '    ${cDetail(hint)}',
+      ],
+      cAction('Then run the command again.'),
     ];
-    return cError(lines.join('\n'));
+    return lines.join('\n');
   }
 }
 
@@ -325,10 +374,13 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
     });
 
     final blocked = <String, RepoBlocker>{};
+    final paths = <String, String>{};
     for (var i = 0; i < repos.length; i++) {
       final blocker = blockers[i];
       if (blocker != null && blocker.blocksTheRun) {
-        blocked[_label(repos[i], workspacePath)] = blocker;
+        final label = _label(repos[i], workspacePath);
+        blocked[label] = blocker;
+        paths[label] = path.absolute(repos[i].path);
       }
     }
 
@@ -337,11 +389,11 @@ class RepoFreshness extends GgGitBase<RepoBlocker?> {
     }
 
     if (dryRun) {
-      ggLog(RepoFreshnessException(blocked).toString());
+      ggLog(RepoFreshnessException(blocked, paths: paths).toString());
       return;
     }
 
-    throw RepoFreshnessException(blocked);
+    throw RepoFreshnessException(blocked, paths: paths);
   }
 
   // ######################

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.26.0 - 2026-12-18
+
+### Changed
+
+- Name cause and commands for each freshness blocker
+- Describe RepoBlocker.hints in the README
+
 ## 4.25.0 - 2026-12-17
 
 ### Changed
