@@ -21,6 +21,7 @@ import 'package:gg_multi_core/src/backend/breaking_release.dart';
 import 'package:gg_multi_core/src/backend/message_editor_theme.dart';
 import 'package:gg_multi_core/src/backend/publish_config_io.dart';
 import 'package:gg_multi_core/src/backend/publish_skip_check.dart';
+import 'package:gg_multi_core/src/backend/ticket_command.dart';
 import 'package:gg_multi_core/src/backend/ticket_json.dart';
 
 // .............................................................................
@@ -859,13 +860,16 @@ class PublishPlanner {
       return false;
     }
     final wording = run.wording;
+    String inTicket(String command) =>
+        cCmd(ticketCommand(command, ticketDir: run.ticketDir));
     throw Exception(
       cError(
         '$repoName needs a ${wording.action}, but no version increment / '
         'merge message is configured and stdin or stdout is no terminal.\n'
         'Provide one of:\n'
-        '  - ${cCmd('gg do configure-publish')} (interactively, then re-run)\n'
-        '  - ${cCmd('${wording.command} --config <file>')}',
+        '  - ${inTicket('gg do configure-publish')} '
+        '(interactively, then re-run)\n'
+        '  - ${inTicket('${wording.command} --config <file>')}',
       ),
     );
   }

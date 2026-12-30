@@ -21,6 +21,7 @@ import 'package:gg_multi_core/src/backend/repo_dependencies.dart';
 import 'package:gg_multi_core/src/backend/repo_folder_resolver.dart';
 import 'package:gg_multi_core/src/backend/repo_freshness.dart';
 import 'package:gg_multi_core/src/backend/repos_between.dart';
+import 'package:gg_multi_core/src/backend/ticket_command.dart';
 import 'package:gg_multi_core/src/backend/workspace_utils.dart';
 import 'package:gg_one_core/gg_one_core.dart' as gg;
 import 'package:mocktail/mocktail.dart' as mocktail;
@@ -152,9 +153,9 @@ class TicketLocalizer {
     }
     ggLog(
       cAction('\nPlease run ') +
-          cCmd('gg do localize') +
+          cCmd(ticketCommand('gg do localize', ticketDir: ticketDir)) +
           cAction(' (or ') +
-          cCmd('gg do commit') +
+          cCmd(ticketCommand('gg do commit', ticketDir: ticketDir)) +
           cAction(', which localizes itself).\n'),
     );
     final names = status.unlocalized.keys.map(path.basename).join(', ');

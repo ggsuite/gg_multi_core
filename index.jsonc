@@ -14,7 +14,7 @@
   // 1-3 bullet points: the problem space.
   "domain": [
     "workspace layout: .ocean, tickets, .trash, org folders, RepoFolderResolver, migrations",
-    "GitHub/Azure DevOps urls, fetchOrgRepos; ticket.json, TicketState, TicketLocalizer, cleanUpTicket",
+    "GitHub/Azure DevOps urls, fetchOrgRepos; ticket.json, TicketState, TicketLocalizer, cleanUpTicket; ticketCommand: -i <ticket> in messages",
     "publish planning: PublishPlanner asks all repos on one sheet, interactive flag; PublishSkipCheck",
   ],
 
@@ -39,8 +39,8 @@
 
     // "<repo-b>": "why / API"
     "usedBy": {
-      "gg_multi_commit": "WorkspaceUtils, TicketState, TicketLocalizer, AddReposBetween; PublishPlanner for gg do review",
-      "gg_multi_do_publish": "PublishPlanner, PublishSkipCheck, TicketState, cleanUpTicket, TicketLocalizer.addMissingBetween",
+      "gg_multi_commit": "WorkspaceUtils, TicketState, TicketLocalizer, AddReposBetween, ticketCommand; PublishPlanner for gg do review",
+      "gg_multi_do_publish": "PublishPlanner, PublishSkipCheck, TicketState, cleanUpTicket, TicketLocalizer.addMissingBetween, ticketCommand",
       "gg_multi_workspace": "RepoFolderResolver, WorkspaceUtils, Organization, UrlParser, Trash, TicketJson, TicketLocalizer, AddReposBetween",
       "gg_multi": "re-exports gg_multi_core",
     },

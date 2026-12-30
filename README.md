@@ -32,6 +32,9 @@ the foundation the other members of the family (`gg_multi_workspace`,
   (never committed), the ticket-level success cache in
   `<ticket>/.gg.json`, and `cleanUpTicket`, which deletes the remote
   feature branches and moves the whole ticket folder to the trash.
+- **Commands in messages** (`ticket_command.dart`): `ticketCommand`
+  appends `-i <ticket>` to a command a message names when gg runs
+  outside the ticket folder, so it can be copied and run right there.
 - **Ticket localization** (`ticket_localizer.dart`,
   `repo_dependencies.dart`, `graph_package_dirs.dart`):
   `TicketLocalizer` keeps the references between the repos of a ticket

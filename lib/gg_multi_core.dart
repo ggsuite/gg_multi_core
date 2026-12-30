@@ -31,6 +31,7 @@ export 'src/backend/repo_identity.dart';
 export 'src/backend/repos_between.dart';
 export 'src/backend/repository.dart';
 export 'src/backend/ticket_cleanup.dart';
+export 'src/backend/ticket_command.dart';
 export 'src/backend/ticket_json.dart';
 export 'src/backend/ticket_localizer.dart';
 export 'src/backend/ticket_state.dart';
