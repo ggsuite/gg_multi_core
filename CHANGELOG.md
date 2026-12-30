@@ -2,12 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Add a blog post about commands in messages
+
 ### Changed
 
 - Name the ticket in the commands of messages
-
-Add ticketCommand: append -i <ticket> outside the ticket folder
-Use it in the messages of TicketLocalizer and PublishPlanner
 
 ## 4.26.0 - 2026-12-18
 
