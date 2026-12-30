@@ -764,6 +764,32 @@ void main() {
       );
     });
 
+    test('names the ticket in the commands outside of its folder', () async {
+      final planner = makePlanner(hasTerminal: false, increments: const []);
+      final name = path.basename(ticketDir.path);
+
+      await expectLater(
+        () => IOOverrides.runZoned(
+          () => planner.plan(
+            ticketDir: ticketDir,
+            subs: [node('A')],
+            ggLog: ggLog,
+          ),
+          getCurrentDirectory: () => ticketDir.parent,
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (e) => rmControls(e.toString()),
+            'message',
+            allOf(
+              contains('gg do configure-publish -i $name (interactively'),
+              contains('gg do publish --config <file> -i $name'),
+            ),
+          ),
+        ),
+      );
+    });
+
     group('with an editor', () {
       late List<String> sheets;
 

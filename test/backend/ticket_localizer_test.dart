@@ -399,12 +399,16 @@ void main() {
         });
         await repo('b', {'pubspec.yaml': pubspec('b')});
         messages.clear();
+        final repos = await nodes();
 
         await expectLater(
-          localizer.throwWhenOutOfSync(
-            ticketDir: ticket,
-            repos: await nodes(),
-            ggLog: ggLog,
+          IOOverrides.runZoned(
+            () => localizer.throwWhenOutOfSync(
+              ticketDir: ticket,
+              repos: repos,
+              ggLog: ggLog,
+            ),
+            getCurrentDirectory: () => ticket,
           ),
           throwsA(
             isA<Exception>().having(
@@ -423,6 +427,33 @@ void main() {
 
         // Read-only: nothing was written.
         expect(await status(a), isEmpty);
+      });
+
+      test('names the ticket in the hint outside of its folder', () async {
+        await repo('a', {
+          'pubspec.yaml': pubspec('a', ['b']),
+        });
+        await repo('b', {'pubspec.yaml': pubspec('b')});
+        messages.clear();
+        final repos = await nodes();
+
+        await expectLater(
+          IOOverrides.runZoned(
+            () => localizer.throwWhenOutOfSync(
+              ticketDir: ticket,
+              repos: repos,
+              ggLog: ggLog,
+            ),
+            getCurrentDirectory: () => ticket.parent,
+          ),
+          throwsA(isA<Exception>()),
+        );
+        final name = path.basename(ticket.path);
+        expect(
+          messages.last,
+          '\nPlease run gg do localize -i $name '
+          '(or gg do commit -i $name, which localizes itself).\n',
+        );
       });
 
       test(
